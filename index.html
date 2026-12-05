@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>霓虹天际线 · Neon Skyline WebGL</title>
+  <style>
+    :root {
+      --bg: #060911;
+      --panel: rgba(11, 17, 29, 0.92);
+      --border: rgba(41, 224, 255, 0.28);
+      --accent: #29e0ff;
+      --pink: #ff3cb4;
+      --text: #e8f1ff;
+      --muted: #8ea3c2;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: radial-gradient(circle at 50% 15%, #111c33 0%, var(--bg) 68%);
+      color: var(--text);
+      font-family: "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .topbar {
+      height: 46px;
+      padding: 0 18px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-shrink: 0;
+      z-index: 10;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 15px;
+      letter-spacing: 0.4px;
+      white-space: nowrap;
+    }
+    .brand-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 10px var(--accent);
+    }
+    .controls-hint {
+      font-size: 12px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .controls-hint kbd {
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.16);
+      border-radius: 4px;
+      padding: 1px 5px;
+      color: var(--text);
+      font-family: ui-monospace, monospace;
+      font-size: 11px;
+    }
+    .actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .btn {
+      background: rgba(41, 224, 255, 0.12);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .btn:hover {
+      background: rgba(41, 224, 255, 0.24);
+      border-color: var(--accent);
+    }
+    .btn-primary {
+      background: linear-gradient(90deg, rgba(41,224,255,0.28), rgba(255,60,180,0.28));
+      border-color: rgba(41, 224, 255, 0.55);
+    }
+    .stage {
+      position: relative;
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 10px;
+      min-height: 0;
+    }
+    #unity-container {
+      position: relative;
+      width: min(100%, calc((100vh - 66px) * 16 / 9));
+      aspect-ratio: 16 / 9;
+      max-height: 100%;
+      background: #04070e;
+      border: 1px solid rgba(41, 224, 255, 0.25);
+      border-radius: 8px;
+      box-shadow: 0 18px 60px rgba(0, 0, 0, 0.7), 0 0 28px rgba(41, 224, 255, 0.08);
+      overflow: hidden;
+    }
+    #unity-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      outline: none;
+      background: #04070e;
+    }
+    #loading-overlay {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at 50% 40%, #0f1b30 0%, #050811 75%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      z-index: 5;
+      padding: 24px;
+      text-align: center;
+    }
+    .loading-title {
+      font-size: 26px;
+      font-weight: 800;
+      letter-spacing: 2px;
+      background: linear-gradient(90deg, var(--accent), #a6f7ff, var(--pink));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .loading-bar-wrap {
+      width: min(420px, 80%);
+      height: 10px;
+      background: rgba(255, 255, 255, 0.09);
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid rgba(41, 224, 255, 0.25);
+    }
+    #loading-bar-fill {
+      width: 0%;
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent), var(--pink));
+      transition: width 0.15s ease-out;
+    }
+    #loading-status {
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(3, 6, 12, 0.76);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 30;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: 340px;
+      background: #0d1525;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      text-align: center;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.8);
+    }
+    .modal h3 { font-size: 16px; margin-bottom: 6px; }
+    .modal p { font-size: 12px; color: var(--muted); margin-bottom: 14px; }
+    #qr-canvas {
+      background: #ffffff;
+      padding: 10px;
+      border-radius: 8px;
+      display: block;
+      margin: 0 auto 12px;
+    }
+    .url-box {
+      width: 100%;
+      background: #060b14;
+      color: var(--text);
+      border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 6px;
+      padding: 7px 10px;
+      font-size: 12px;
+      margin-bottom: 12px;
+      text-align: center;
+    }
+    .modal-actions {
+      display: flex;
+      gap: 8px;
+      justify-content: center;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <span>霓虹天际线 · NEON SKYLINE</span>
+    </div>
+    <div class="controls-hint">
+      操作：<kbd>A</kbd>/<kbd>D</kbd> 或 <kbd>←</kbd>/<kbd>→</kbd> 变道 · <kbd>W</kbd>/<kbd>Space</kbd> 跳跃 · <kbd>S</kbd>/<kbd>↓</kbd> 滑铲 · <kbd>ESC</kbd> 暂停 · 鼠标点击菜单
+    </div>
+    <div class="actions">
+      <button class="btn" id="btn-share" type="button">扫码 / 分享</button>
+      <button class="btn btn-primary" id="btn-fullscreen" type="button">全屏游玩</button>
+    </div>
+  </header>
+
+  <main class="stage">
+    <div id="unity-container">
+      <canvas id="unity-canvas" tabindex="1"></canvas>
+      <div id="loading-overlay">
+        <div class="loading-title">NEON SKYLINE</div>
+        <div class="loading-bar-wrap"><div id="loading-bar-fill"></div></div>
+        <div id="loading-status">正在初始化 WebGL 引擎...</div>
+      </div>
+    </div>
+  </main>
+
+  <div class="modal-backdrop" id="share-modal">
+    <div class="modal">
+      <h3>扫码或复制链接游玩</h3>
+      <p>建议在 PC 浏览器打开链接以获得最佳帧率与键鼠体验</p>
+      <canvas id="qr-canvas" width="220" height="220"></canvas>
+      <input class="url-box" id="share-url" type="text" readonly />
+      <div class="modal-actions">
+        <button class="btn btn-primary" id="btn-copy" type="button">复制链接</button>
+        <button class="btn" id="btn-download-qr" type="button">下载二维码</button>
+        <button class="btn" id="btn-close-modal" type="button">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var canvas = document.getElementById("unity-canvas");
+      var loadingOverlay = document.getElementById("loading-overlay");
+      var loadingFill = document.getElementById("loading-bar-fill");
+      var loadingStatus = document.getElementById("loading-status");
+      var unityInst = null;
+
+      var buildUrl = "Build";
+      var loaderUrl = buildUrl + "/NeonSkylineWebGL-Build.loader.js";
+      var config = {
+        dataUrl: buildUrl + "/NeonSkylineWebGL-Build.data.unityweb",
+        frameworkUrl: buildUrl + "/NeonSkylineWebGL-Build.framework.js.unityweb",
+        codeUrl: buildUrl + "/NeonSkylineWebGL-Build.wasm.unityweb",
+        streamingAssetsUrl: "StreamingAssets",
+        companyName: "NeonSkylineStudio",
+        productName: "NeonSkyline",
+        productVersion: "0.1"
+      };
+
+      canvas.addEventListener("click", function () { canvas.focus(); });
+
+      var script = document.createElement("script");
+      script.src = loaderUrl;
+      script.onload = function () {
+        createUnityInstance(canvas, config, function (progress) {
+          var pct = Math.round(progress * 100);
+          loadingFill.style.width = pct + "%";
+          loadingStatus.textContent = "正在下载游戏内核 (" + pct + "%)...";
+        }).then(function (instance) {
+          unityInst = instance;
+          loadingOverlay.style.display = "none";
+          canvas.focus();
+        }).catch(function (err) {
+          loadingStatus.textContent = "加载失败: " + err;
+          loadingStatus.style.color = "#ff5e7e";
+        });
+      };
+      script.onerror = function () {
+        loadingStatus.textContent = "无法加载 WebGL 启动脚本，请通过 HTTP(S) 服务访问此页面。";
+        loadingStatus.style.color = "#ff5e7e";
+      };
+      document.body.appendChild(script);
+
+      document.getElementById("btn-fullscreen").addEventListener("click", function () {
+        if (unityInst) {
+          unityInst.SetFullscreen(1);
+        } else if (document.getElementById("unity-container").requestFullscreen) {
+          document.getElementById("unity-container").requestFullscreen();
+        }
+      });
+
+      // 轻量纯内联 QRCode 编码器（Byte 模式 + Reed-Solomon 纠错，支持任意 URL）
+      var QR = (function () {
+        var EXP = new Array(256), LOG = new Array(256);
+        for (var i = 0, x = 1; i < 255; i++) {
+          EXP[i] = x; LOG[x] = i;
+          x <<= 1; if (x & 256) x ^= 0x11d;
+        }
+        function gfMul(a, b) { return (a === 0 || b === 0) ? 0 : EXP[(LOG[a] + LOG[b]) % 255]; }
+        function rsGenPoly(ecLen) {
+          var g = [1];
+          for (var i = 0; i < ecLen; i++) {
+            var ng = new Array(g.length + 1).fill(0);
+            for (var j = 0; j < g.length; j++) {
+              ng[j] ^= g[j];
+              ng[j + 1] ^= gfMul(g[j], EXP[i]);
+            }
+            g = ng;
+          }
+          return g;
+        }
+        function rsEncode(data, ecLen) {
+          var gen = rsGenPoly(ecLen), res = data.slice().concat(new Array(ecLen).fill(0));
+          for (var i = 0; i < data.length; i++) {
+            var coef = res[i];
+            if (coef !== 0) {
+              for (var j = 0; j < gen.length; j++) res[i + j] ^= gfMul(gen[j], coef);
+            }
+          }
+          return res.slice(data.length);
+        }
+        // Version 1..10 Level L 表: [totalCodewords, ecPerBlock, numBlocks]
+        var VER = [
+          null,
+          [26, 7, 1], [44, 10, 1], [70, 15, 1], [100, 20, 1], [134, 26, 1],
+          [172, 18, 2], [196, 20, 2], [242, 24, 2], [292, 30, 2], [346, 18, 4]
+        ];
+        var ALIGN = [null, [], [6,18], [6,22], [6,26], [6,30], [6,34], [6,22,38], [6,24,42], [6,26,46], [6,28,50]];
+        function encode(text) {
+          var bytes = Array.from(new TextEncoder().encode(text));
+          var v = 1;
+          while (v <= 10) {
+            var spec = VER[v];
+            var cap = spec[0] - spec[1] * spec[2];
+            var hdrBits = 4 + (v < 10 ? 8 : 16);
+            if (hdrBits + bytes.length * 8 <= cap * 8) break;
+            v++;
+          }
+          if (v > 10) throw new Error("URL 过长");
+          var spec = VER[v], totalCW = spec[0], ecPer = spec[1], blocks = spec[2];
+          var dataCW = totalCW - ecPer * blocks;
+          var bits = [];
+          function pushBits(val, len) { for (var i = len - 1; i >= 0; i--) bits.push((val >> i) & 1); }
+          pushBits(4, 4);
+          pushBits(bytes.length, v < 10 ? 8 : 16);
+          for (var i = 0; i < bytes.length; i++) pushBits(bytes[i], 8);
+          for (var i = 0; i < 4 && bits.length < dataCW * 8; i++) bits.push(0);
+          while (bits.length % 8 !== 0) bits.push(0);
+          var cw = [];
+          for (var i = 0; i < bits.length; i += 8) {
+            var b = 0; for (var j = 0; j < 8; j++) b = (b << 1) | bits[i + j]; cw.push(b);
+          }
+          var pads = [0xec, 0x11], pi = 0;
+          while (cw.length < dataCW) { cw.push(pads[pi++ % 2]); }
+
+          var dBlocks = [], eBlocks = [], baseLen = Math.floor(dataCW / blocks), rem = dataCW % blocks, off = 0;
+          for (var b = 0; b < blocks; b++) {
+            var len = baseLen + (b >= blocks - rem ? 1 : 0);
+            var blk = cw.slice(off, off + len); off += len;
+            dBlocks.push(blk); eBlocks.push(rsEncode(blk, ecPer));
+          }
+          var finalCW = [], maxD = baseLen + (rem > 0 ? 1 : 0);
+          for (var i = 0; i < maxD; i++) for (var b = 0; b < blocks; b++) if (i < dBlocks[b].length) finalCW.push(dBlocks[b][i]);
+          for (var i = 0; i < ecPer; i++) for (var b = 0; b < blocks; b++) finalCW.push(eBlocks[b][i]);
+
+          var size = v * 4 + 17;
+          var m = Array.from({ length: size }, function () { return new Array(size).fill(null); });
+          var fixed = Array.from({ length: size }, function () { return new Array(size).fill(false); });
+          function setMod(r, c, val) { m[r][c] = val; fixed[r][c] = true; }
+          function finder(r0, c0) {
+            for (var dr = -1; dr <= 7; dr++) for (var dc = -1; dc <= 7; dc++) {
+              var r = r0 + dr, c = c0 + dc;
+              if (r < 0 || r >= size || c < 0 || c >= size) continue;
+              var on = dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6 && (dr === 0 || dr === 6 || dc === 0 || dc === 6 || (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4));
+              setMod(r, c, on ? 1 : 0);
+            }
+          }
+          finder(0, 0); finder(0, size - 7); finder(size - 7, 0);
+          var ap = ALIGN[v];
+          for (var i = 0; i < ap.length; i++) for (var j = 0; j < ap.length; j++) {
+            var r0 = ap[i], c0 = ap[j];
+            if (fixed[r0][c0]) continue;
+            for (var dr = -2; dr <= 2; dr++) for (var dc = -2; dc <= 2; dc++) {
+              setMod(r0 + dr, c0 + dc, (Math.abs(dr) === 2 || Math.abs(dc) === 2 || (dr === 0 && dc === 0)) ? 1 : 0);
+            }
+          }
+          for (var i = 8; i < size - 8; i++) {
+            if (!fixed[6][i]) setMod(6, i, i % 2 === 0 ? 1 : 0);
+            if (!fixed[i][6]) setMod(i, 6, i % 2 === 0 ? 1 : 0);
+          }
+          setMod(size - 8, 8, 1);
+          for (var i = 0; i < 9; i++) {
+            if (!fixed[8][i]) fixed[8][i] = true;
+            if (!fixed[i][8]) fixed[i][8] = true;
+            if (i < 8) { fixed[8][size - 1 - i] = true; fixed[size - 1 - i][8] = true; }
+          }
+          var allBits = [];
+          for (var i = 0; i < finalCW.length; i++) for (var b = 7; b >= 0; b--) allBits.push((finalCW[i] >> b) & 1);
+          var bi = 0, up = true;
+          for (var col = size - 1; col > 0; col -= 2) {
+            if (col === 6) col--;
+            for (var k = 0; k < size; k++) {
+              var r = up ? size - 1 - k : k;
+              for (var dc = 0; dc < 2; dc++) {
+                var c = col - dc;
+                if (!fixed[r][c]) {
+                  var bit = bi < allBits.length ? allBits[bi++] : 0;
+                  if ((r + c) % 2 === 0) bit ^= 1;
+                  m[r][c] = bit;
+                }
+              }
+            }
+            up = !up;
+          }
+          // Format info for ECC L (01), Mask 0 (000) -> 0x77c4
+          var fmt = 0x77c4;
+          for (var i = 0; i < 15; i++) {
+            var bit = (fmt >> i) & 1;
+            if (i < 6) m[8][i] = bit;
+            else if (i < 8) m[8][i + 1] = bit;
+            else m[8][size - 15 + i] = bit;
+            if (i < 8) m[size - 1 - i][8] = bit;
+            else if (i < 9) m[7][8] = bit;
+            else m[14 - i][8] = bit;
+          }
+          return m;
+        }
+        return { encode: encode };
+      })();
+
+      function renderQR(url) {
+        var qrCanvas = document.getElementById("qr-canvas");
+        var ctx = qrCanvas.getContext("2d");
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, qrCanvas.width, qrCanvas.height);
+        try {
+          var mat = QR.encode(url);
+          var n = mat.length, quiet = 2, total = n + quiet * 2;
+          var cell = Math.floor(qrCanvas.width / total);
+          var offset = Math.floor((qrCanvas.width - cell * total) / 2);
+          ctx.fillStyle = "#080d18";
+          for (var r = 0; r < n; r++) {
+            for (var c = 0; c < n; c++) {
+              if (mat[r][c]) ctx.fillRect(offset + (c + quiet) * cell, offset + (r + quiet) * cell, cell, cell);
+            }
+          }
+        } catch (e) {
+          ctx.fillStyle = "#111";
+          ctx.font = "12px sans-serif";
+          ctx.fillText("QR 生成失败", 60, 110);
+        }
+      }
+
+      var modal = document.getElementById("share-modal");
+      var shareUrlInput = document.getElementById("share-url");
+      document.getElementById("btn-share").addEventListener("click", function () {
+        var url = window.location.href;
+        shareUrlInput.value = url;
+        renderQR(url);
+        modal.classList.add("open");
+      });
+      document.getElementById("btn-close-modal").addEventListener("click", function () {
+        modal.classList.remove("open");
+        canvas.focus();
+      });
+      modal.addEventListener("click", function (e) {
+        if (e.target === modal) { modal.classList.remove("open"); canvas.focus(); }
+      });
+      document.getElementById("btn-copy").addEventListener("click", function () {
+        var btn = this;
+        navigator.clipboard.writeText(shareUrlInput.value).then(function () {
+          btn.textContent = "已复制";
+          setTimeout(function () { btn.textContent = "复制链接"; }, 1600);
+        });
+      });
+      document.getElementById("btn-download-qr").addEventListener("click", function () {
+        var a = document.createElement("a");
+        a.download = "neon-skyline-qrcode.png";
+        a.href = document.getElementById("qr-canvas").toDataURL("image/png");
+        a.click();
+      });
+    })();
+  </script>
+</body>
+</html>
